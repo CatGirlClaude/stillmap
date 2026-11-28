@@ -156,18 +156,10 @@ public final class FrozenWorldCreator {
 
 	/**
 	 * Maps a dimension identifier (e.g. {@code minecraft:overworld}, {@code minecraft:the_nether})
-	 * to Minecraft's standard singleplayer save region directory layout.
+	 * to Minecraft 26.1's native {@code dimensions/<namespace>/<path>/region} save layout
+	 * (matching {@code DimensionType.getStorageFolder}).
 	 */
 	public static Path resolveTargetRegionDir(Path worldDir, String dimensionId) {
-		if ("minecraft:overworld".equals(dimensionId)) {
-			return worldDir.resolve("region");
-		}
-		if ("minecraft:the_nether".equals(dimensionId)) {
-			return worldDir.resolve("DIM-1").resolve("region");
-		}
-		if ("minecraft:the_end".equals(dimensionId)) {
-			return worldDir.resolve("DIM1").resolve("region");
-		}
 		String[] parts = dimensionId.split(":", 2);
 		String ns = BobbyCacheScanner.sanitizeFolderName(parts.length == 2 ? parts[0] : "minecraft");
 		String path = BobbyCacheScanner.sanitizeFolderName(parts.length == 2 ? parts[1] : dimensionId);

@@ -1,12 +1,15 @@
 package com.catgirlclaude.stillmap.chunk;
 
 import com.catgirlclaude.stillmap.StillmapMod;
+import com.catgirlclaude.stillmap.config.StillmapConfig;
 import com.catgirlclaude.stillmap.storage.ChunkCoord;
 import com.catgirlclaude.stillmap.storage.FrozenWorldMarker;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.LevelStorageSource;
 import org.slf4j.Logger;
@@ -44,6 +47,32 @@ public final class FrozenWorldManager {
 		}
 
 		activeSession = new FrozenWorldSession(worldDir, maybeMarker.get(), StillmapMod.getConfig());
+	}
+
+	/**
+	 * Applies frozen-world defaults (disabling mob spawning and freezing ticks) once the integrated server starts.
+	 */
+	public static void applyFrozenWorldRules(MinecraftServer server) {
+		FrozenWorldSession session = activeSession;
+		if (session == null || server == null) {
+			return;
+		}
+		StillmapConfig config = session.getConfigSnapshot();
+		if (config.disableMobSpawningInFrozenWorlds) {
+			GameRules rules = server.getGameRules();
+			rules.set(GameRules.SPAWN_MOBS, false, server);
+			rules.set(GameRules.SPAWN_MONSTERS, false, server);
+			rules.set(GameRules.SPAWN_PATROLS, false, server);
+			rules.set(GameRules.SPAWN_PHANTOMS, false, server);
+			rules.set(GameRules.SPAWN_WANDERING_TRADERS, false, server);
+			rules.set(GameRules.SPAWN_WARDENS, false, server);
+			rules.set(GameRules.RAIDS, false, server);
+			LOGGER.info("Disabled mob spawning gamerules for frozen world '{}'.", session.getMarker().sourceDisplayName);
+		}
+		if (config.freezeTicksInFrozenWorlds) {
+			server.tickRateManager().setFrozen(true);
+			LOGGER.info("Enabled tick freeze (/tick freeze) for frozen world '{}'.", session.getMarker().sourceDisplayName);
+		}
 	}
 
 	public static void onServerStopped() {

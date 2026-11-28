@@ -83,4 +83,30 @@ class FrozenChunkPolicyTest {
 		assertTrue(spawn.isPresent());
 		assertTrue(index.hasSavedChunk(spawn.get().x(), spawn.get().z()));
 	}
+
+	@Test
+	void discoversBoundsAndSeparateIslandClusters() {
+		FrozenChunkIndex index = FrozenChunkIndex.fromChunks(Set.of(
+				// Island A: 3 chunks around (0, 0)
+				new ChunkCoord(0, 0),
+				new ChunkCoord(1, 0),
+				new ChunkCoord(0, 1),
+				// Island B: 2 chunks far away at (100, -100)
+				new ChunkCoord(100, -100),
+				new ChunkCoord(101, -100)
+		));
+
+		var bounds = index.getBounds().orElseThrow();
+		assertEquals(0, bounds.minBlockX());
+		assertEquals((101 << 4) + 15, bounds.maxBlockX());
+		assertEquals(-100 << 4, bounds.minBlockZ());
+		assertEquals(5, bounds.chunkCount());
+
+		var clusters = index.findClusters(5);
+		assertEquals(2, clusters.size());
+		assertEquals(3, clusters.get(0).chunkCount());
+		assertEquals(2, clusters.get(1).chunkCount());
+		assertTrue(index.hasSavedChunk(clusters.get(0).anchorBlockX() >> 4, clusters.get(0).anchorBlockZ() >> 4));
+		assertTrue(index.hasSavedChunk(clusters.get(1).anchorBlockX() >> 4, clusters.get(1).anchorBlockZ() >> 4));
+	}
 }

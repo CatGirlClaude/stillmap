@@ -41,6 +41,18 @@ public class StillmapConfig {
 	public int defaultBrowserKeyCode = 296;
 
 	/**
+	 * When true (default), disables mob/monster/patrol/phantom/trader/warden spawning and raids
+	 * automatically when opening a frozen world.
+	 */
+	public boolean disableMobSpawningInFrozenWorlds = true;
+
+	/**
+	 * When true (default), freezes server ticks ({@code /tick freeze}) automatically when opening
+	 * a frozen world so fluids, falling blocks, fire, and mobs stay completely still until unfrozen.
+	 */
+	public boolean freezeTicksInFrozenWorlds = true;
+
+	/**
 	 * Logs every individual skipped chunk generation and blocked disk write at INFO level when true.
 	 * When false, Stillmap logs periodic summaries at INFO and individual chunks at DEBUG.
 	 */
@@ -79,6 +91,8 @@ public class StillmapConfig {
 		copy.bobbyDirectoryPath = this.bobbyDirectoryPath;
 		copy.defaultMergePolicy = this.defaultMergePolicy;
 		copy.allowEditingSavedChunks = this.allowEditingSavedChunks;
+		copy.disableMobSpawningInFrozenWorlds = this.disableMobSpawningInFrozenWorlds;
+		copy.freezeTicksInFrozenWorlds = this.freezeTicksInFrozenWorlds;
 		copy.defaultCaptureKeyCode = this.defaultCaptureKeyCode;
 		copy.defaultBrowserKeyCode = this.defaultBrowserKeyCode;
 		copy.verboseChunkLogging = this.verboseChunkLogging;

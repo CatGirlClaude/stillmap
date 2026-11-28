@@ -61,15 +61,33 @@ public class StillmapConfigScreen extends Screen {
 		);
 
 		this.addRenderableWidget(
+				Button.builder(mobSpawningLabel(), button -> {
+							this.workingCopy.disableMobSpawningInFrozenWorlds = !this.workingCopy.disableMobSpawningInFrozenWorlds;
+							button.setMessage(mobSpawningLabel());
+						})
+						.bounds(leftX, 122, w, 20)
+						.build()
+		);
+
+		this.addRenderableWidget(
+				Button.builder(tickFreezeLabel(), button -> {
+							this.workingCopy.freezeTicksInFrozenWorlds = !this.workingCopy.freezeTicksInFrozenWorlds;
+							button.setMessage(tickFreezeLabel());
+						})
+						.bounds(leftX, 146, w, 20)
+						.build()
+		);
+
+		this.addRenderableWidget(
 				Button.builder(verboseLoggingLabel(), button -> {
 							this.workingCopy.verboseChunkLogging = !this.workingCopy.verboseChunkLogging;
 							button.setMessage(verboseLoggingLabel());
 						})
-						.bounds(leftX, 124, w, 20)
+						.bounds(leftX, 170, w, 20)
 						.build()
 		);
 
-		this.bobbyPathBox = new EditBox(this.font, leftX, 166, w, 20,
+		this.bobbyPathBox = new EditBox(this.font, leftX, 206, w, 20,
 				Component.translatable("screen.stillmap.config.bobby_path"));
 		this.bobbyPathBox.setMaxLength(260);
 		this.bobbyPathBox.setValue(this.workingCopy.bobbyDirectoryPath == null ? "" : this.workingCopy.bobbyDirectoryPath);
@@ -78,13 +96,13 @@ public class StillmapConfigScreen extends Screen {
 
 		this.addRenderableWidget(
 				Button.builder(Component.translatable("screen.stillmap.config.save"), button -> saveAndClose())
-						.bounds(leftX, 202, 126, 20)
+						.bounds(leftX, 234, 126, 20)
 						.build()
 		);
 
 		this.addRenderableWidget(
 				Button.builder(Component.translatable("gui.cancel"), button -> onClose())
-						.bounds(leftX + 134, 202, 126, 20)
+						.bounds(leftX + 134, 234, 126, 20)
 						.build()
 		);
 	}
@@ -109,6 +127,14 @@ public class StillmapConfigScreen extends Screen {
 				: "Read-Only (Strictly Frozen)"));
 	}
 
+	private Component mobSpawningLabel() {
+		return Component.literal("Disable Mob Spawning: " + (this.workingCopy.disableMobSpawningInFrozenWorlds ? "ON" : "OFF"));
+	}
+
+	private Component tickFreezeLabel() {
+		return Component.literal("Tick Freeze on Join: " + (this.workingCopy.freezeTicksInFrozenWorlds ? "ON" : "OFF"));
+	}
+
 	private Component verboseLoggingLabel() {
 		return Component.literal("Verbose Chunk Logging: " + (this.workingCopy.verboseChunkLogging ? "ON" : "OFF"));
 	}
@@ -119,6 +145,8 @@ public class StillmapConfigScreen extends Screen {
 		live.unsavedAreaBehavior = this.workingCopy.unsavedAreaBehavior;
 		live.defaultMergePolicy = this.workingCopy.defaultMergePolicy;
 		live.allowEditingSavedChunks = this.workingCopy.allowEditingSavedChunks;
+		live.disableMobSpawningInFrozenWorlds = this.workingCopy.disableMobSpawningInFrozenWorlds;
+		live.freezeTicksInFrozenWorlds = this.workingCopy.freezeTicksInFrozenWorlds;
 		live.verboseChunkLogging = this.workingCopy.verboseChunkLogging;
 		live.bobbyDirectoryPath = this.workingCopy.bobbyDirectoryPath;
 		StillmapMod.saveConfig();
@@ -130,10 +158,8 @@ public class StillmapConfigScreen extends Screen {
 		super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 		int centerX = this.width / 2;
 		int leftX = centerX - 130;
-		graphics.centeredText(this.font, this.title.getString(), centerX, 18, 0xFFFFFFFF);
-		graphics.text(this.font, "Bobby Cache Folder Path (blank = default .bobby):", leftX, 154, 0xFFDDDDDD);
-		graphics.centeredText(this.font, "Keybinds can also be changed in Options > Controls > Key Binds.",
-				centerX, 232, 0xFF999999);
+		graphics.centeredText(this.font, this.title.getString(), centerX, 16, 0xFFFFFFFF);
+		graphics.text(this.font, "Bobby Cache Folder Path (blank = default .bobby):", leftX, 194, 0xFFDDDDDD);
 	}
 
 	@Override

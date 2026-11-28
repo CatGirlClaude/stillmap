@@ -96,12 +96,13 @@ You can capture loaded server terrain on demand at any time—even without Bobby
 
 ### Via Client Commands
 - `/stillmap menu` — Open the Bobby & Captured Worlds browser.
+- `/stillmap where` — Print all imported dimensions, bounding boxes, and island clusters with clickable `[Teleport]` links (also printed automatically when joining a frozen world).
 - `/stillmap capture` — Open the capture dialog.
 - `/stillmap capture "<World Name>" <Source Label>` — Capture immediately and merge into `<World Name>` with `<Source Label>`, e.g.:
   ```text
   /stillmap capture "Hypixel SkyBlock" Island A - hub 3
   ```
-- `/stillmap status` — Print frozen-world diagnostics (saved chunk/region counts, unsaved mode, blocked generations/writes/region opens).
+- `/stillmap status` — Print frozen-world diagnostics (saved chunk/region counts, unsaved mode, blocked generations/writes/region opens) and imported terrain coordinates.
 
 ### Managing Captured Worlds
 In the **Stillmap** browser (`F7` or Singleplayer → **Stillmap**):
@@ -125,6 +126,8 @@ Stored at `<gameDir>/config/stillmap.json` (and editable in-game via **Stillmap 
   "allowEditingSavedChunks": false,
   "defaultCaptureKeyCode": 297,
   "defaultBrowserKeyCode": 296,
+  "disableMobSpawningInFrozenWorlds": true,
+  "freezeTicksInFrozenWorlds": true,
   "verboseChunkLogging": false
 }
 ```
@@ -133,6 +136,8 @@ Stored at `<gameDir>/config/stillmap.json` (and editable in-game via **Stillmap 
 - `bobbyDirectoryPath`: Blank uses `<gameDir>/.bobby`; set a custom relative or absolute path if desired.
 - `defaultMergePolicy`: `"prefer_latest"` or `"keep_existing"`.
 - `allowEditingSavedChunks`: `false` (strictly read-only frozen snapshot) or `true` (allows persisting edits strictly inside already-saved chunks while still forbidding unsaved chunks and new `.mca` files).
+- `disableMobSpawningInFrozenWorlds`: `true` by default; disables mob/monster/patrol/phantom/trader/warden spawning and raids when opening a frozen world.
+- `freezeTicksInFrozenWorlds`: `true` by default; automatically enables `/tick freeze` when opening a frozen world (use `/tick unfreeze` anytime to resume).
 - `verboseChunkLogging`: Logs every individual skipped chunk/write at `INFO` when `true` (otherwise logs periodic summaries at `INFO` and per-chunk details at `DEBUG`).
 
 ---

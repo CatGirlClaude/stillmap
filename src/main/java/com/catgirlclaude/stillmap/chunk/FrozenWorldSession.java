@@ -31,17 +31,11 @@ public final class FrozenWorldSession {
 	}
 
 	private void scanWorldDimensions() {
-		// Overworld: <worldDir>/region
-		registerDimension("minecraft:overworld", worldRootDir.resolve("region"));
-		// Nether: <worldDir>/DIM-1/region
-		registerDimension("minecraft:the_nether", worldRootDir.resolve("DIM-1").resolve("region"));
-		// End: <worldDir>/DIM1/region
-		registerDimension("minecraft:the_end", worldRootDir.resolve("DIM1").resolve("region"));
-
-		// Custom dimensions: <worldDir>/dimensions/<namespace>/<path>/region
-		Path customDimensionsRoot = worldRootDir.resolve("dimensions");
-		if (Files.isDirectory(customDimensionsRoot)) {
-			try (Stream<Path> namespaces = Files.list(customDimensionsRoot)) {
+		// Minecraft 26.1 stores ALL dimensions (including overworld, the_nether, the_end) under:
+		// <worldDir>/dimensions/<namespace>/<path>/region/
+		Path dimensionsRoot = worldRootDir.resolve("dimensions");
+		if (Files.isDirectory(dimensionsRoot)) {
+			try (Stream<Path> namespaces = Files.list(dimensionsRoot)) {
 				for (Path nsDir : (Iterable<Path>) namespaces::iterator) {
 					if (!Files.isDirectory(nsDir)) {
 						continue;
@@ -56,12 +50,23 @@ public final class FrozenWorldSession {
 							registerDimension(dimId, dimDir.resolve("region"));
 						}
 					} catch (IOException e) {
-						LOGGER.warn("Failed to scan custom dimension folder {}: {}", nsDir, e.getMessage());
+						LOGGER.warn("Failed to scan dimension folder {}: {}", nsDir, e.getMessage());
 					}
 				}
 			} catch (IOException e) {
-				LOGGER.warn("Failed to scan custom dimensions folder {}: {}", customDimensionsRoot, e.getMessage());
+				LOGGER.warn("Failed to scan dimensions folder {}: {}", dimensionsRoot, e.getMessage());
 			}
+		}
+
+		// Legacy pre-26.1 fallback in case an older save layout is opened
+		if (!policiesByDimension.containsKey("minecraft:overworld")) {
+			registerDimension("minecraft:overworld", worldRootDir.resolve("region"));
+		}
+		if (!policiesByDimension.containsKey("minecraft:the_nether")) {
+			registerDimension("minecraft:the_nether", worldRootDir.resolve("DIM-1").resolve("region"));
+		}
+		if (!policiesByDimension.containsKey("minecraft:the_end")) {
+			registerDimension("minecraft:the_end", worldRootDir.resolve("DIM1").resolve("region"));
 		}
 
 		LOGGER.info("Loaded frozen world '{}' (behavior={}, allowEditingSavedChunks={}) from {}",
@@ -104,6 +109,10 @@ public final class FrozenWorldSession {
 		return marker;
 	}
 
+	public StillmapConfig getConfigSnapshot() {
+		return configSnapshot;
+	}
+
 	public boolean ownsPath(Path path) {
 		if (path == null) {
 			return false;
@@ -114,6 +123,20 @@ public final class FrozenWorldSession {
 
 	public FrozenChunkPolicy getPolicyForDimension(String dimensionId) {
 		return policiesByDimension.computeIfAbsent(dimensionId, id -> createPolicy(id, FrozenChunkIndex.empty()));
+	}
+
+	/**
+	 * Returns all dimensions that have at least one saved chunk, sorted with Overworld first.
+	 */
+	public java.util.List<FrozenChunkPolicy> getNonEmptyDimensionPolicies() {
+		return policiesByDimension.values().stream()
+				.filter(p -> !p.getIndex().isEmpty())
+				.sorted((a, b) -> {
+					if ("minecraft:overworld".equals(a.getDimensionName())) return -1;
+					if ("minecraft:overworld".equals(b.getDimensionName())) return 1;
+					return a.getDimensionName().compareTo(b.getDimensionName());
+				})
+				.toList();
 	}
 
 	public void logShutdownSummary() {

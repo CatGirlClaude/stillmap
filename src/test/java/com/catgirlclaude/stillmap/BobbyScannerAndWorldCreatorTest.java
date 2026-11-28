@@ -79,8 +79,8 @@ class BobbyScannerAndWorldCreatorTest {
 		assertNotEquals(first.folderName(), second.folderName());
 		assertTrue(second.folderName().endsWith("(2)"));
 		assertTrue(FrozenWorldMarker.isFrozenWorld(first.worldDir()));
-		assertTrue(Files.isRegularFile(first.worldDir().resolve("region/r.0.0.mca")));
-		assertTrue(Files.isRegularFile(first.worldDir().resolve("DIM-1/region/r.0.0.mca")));
+		assertTrue(Files.isRegularFile(first.worldDir().resolve("dimensions/minecraft/overworld/region/r.0.0.mca")));
+		assertTrue(Files.isRegularFile(first.worldDir().resolve("dimensions/minecraft/the_nether/region/r.0.0.mca")));
 		assertArrayEquals(originalMcaBytes, Files.readAllBytes(bobbyOverworld.resolve("r.0.0.mca")));
 
 		// Stillmap capture can be renamed and deleted cleanly

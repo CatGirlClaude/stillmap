@@ -154,4 +154,148 @@ public final class FrozenChunkIndex {
 
 		return Optional.ofNullable(best);
 	}
+
+	/**
+	 * Overall block-coordinate bounding box of all saved chunks in this dimension.
+	 */
+	public record TerrainBounds(
+			int minBlockX,
+			int maxBlockX,
+			int minBlockZ,
+			int maxBlockZ,
+			int centerBlockX,
+			int centerBlockZ,
+			int chunkCount,
+			int regionCount
+	) {
+	}
+
+	/**
+	 * A contiguous island/cluster of saved chunks with a representative saved anchor chunk to teleport to.
+	 */
+	public record TerrainCluster(
+			int minBlockX,
+			int maxBlockX,
+			int minBlockZ,
+			int maxBlockZ,
+			int anchorBlockX,
+			int anchorBlockZ,
+			int chunkCount
+	) {
+	}
+
+	public Optional<TerrainBounds> getBounds() {
+		if (savedChunks.isEmpty()) {
+			return Optional.empty();
+		}
+		int minCx = Integer.MAX_VALUE;
+		int maxCx = Integer.MIN_VALUE;
+		int minCz = Integer.MAX_VALUE;
+		int maxCz = Integer.MIN_VALUE;
+		long sumX = 0;
+		long sumZ = 0;
+
+		for (long packed : savedChunks) {
+			int cx = ChunkCoord.unpackX(packed);
+			int cz = ChunkCoord.unpackZ(packed);
+			if (cx < minCx) minCx = cx;
+			if (cx > maxCx) maxCx = cx;
+			if (cz < minCz) minCz = cz;
+			if (cz > maxCz) maxCz = cz;
+			sumX += (cx << 4) + 8L;
+			sumZ += (cz << 4) + 8L;
+		}
+
+		int centerX = (int) (sumX / savedChunks.size());
+		int centerZ = (int) (sumZ / savedChunks.size());
+		return Optional.of(new TerrainBounds(
+				minCx << 4,
+				(maxCx << 4) + 15,
+				minCz << 4,
+				(maxCz << 4) + 15,
+				centerX,
+				centerZ,
+				savedChunks.size(),
+				savedRegions.size()
+		));
+	}
+
+	/**
+	 * Groups saved chunks into spatial clusters (treating chunks within 4 chunks of each other as one island/area)
+	 * and returns up to {@code maxClusters} largest clusters, each with a guaranteed-saved anchor coordinate.
+	 */
+	public java.util.List<TerrainCluster> findClusters(int maxClusters) {
+		if (savedChunks.isEmpty() || maxClusters <= 0) {
+			return java.util.List.of();
+		}
+		Set<Long> unvisited = new HashSet<>(savedChunks);
+		java.util.List<TerrainCluster> clusters = new java.util.ArrayList<>();
+		java.util.ArrayDeque<Long> queue = new java.util.ArrayDeque<>();
+
+		while (!unvisited.isEmpty()) {
+			long seed = unvisited.iterator().next();
+			unvisited.remove(seed);
+			queue.add(seed);
+
+			int minCx = Integer.MAX_VALUE;
+			int maxCx = Integer.MIN_VALUE;
+			int minCz = Integer.MAX_VALUE;
+			int maxCz = Integer.MIN_VALUE;
+			long sumCx = 0;
+			long sumCz = 0;
+			java.util.List<Long> members = new java.util.ArrayList<>();
+
+			while (!queue.isEmpty()) {
+				long current = queue.poll();
+				members.add(current);
+				int cx = ChunkCoord.unpackX(current);
+				int cz = ChunkCoord.unpackZ(current);
+				if (cx < minCx) minCx = cx;
+				if (cx > maxCx) maxCx = cx;
+				if (cz < minCz) minCz = cz;
+				if (cz > maxCz) maxCz = cz;
+				sumCx += cx;
+				sumCz += cz;
+
+				// 4-chunk neighborhood links nearby islands/gaps cleanly without merging distant islands
+				for (int dx = -4; dx <= 4; dx++) {
+					for (int dz = -4; dz <= 4; dz++) {
+						if (dx == 0 && dz == 0) continue;
+						long neighbor = ChunkCoord.pack(cx + dx, cz + dz);
+						if (unvisited.remove(neighbor)) {
+							queue.add(neighbor);
+						}
+					}
+				}
+			}
+
+			double avgCx = (double) sumCx / members.size();
+			double avgCz = (double) sumCz / members.size();
+			long bestAnchor = members.getFirst();
+			double bestDistSq = Double.MAX_VALUE;
+			for (long m : members) {
+				double dx = ChunkCoord.unpackX(m) - avgCx;
+				double dz = ChunkCoord.unpackZ(m) - avgCz;
+				double d2 = dx * dx + dz * dz;
+				if (d2 < bestDistSq) {
+					bestDistSq = d2;
+					bestAnchor = m;
+				}
+			}
+
+			ChunkCoord anchor = ChunkCoord.fromLong(bestAnchor);
+			clusters.add(new TerrainCluster(
+					minCx << 4,
+					(maxCx << 4) + 15,
+					minCz << 4,
+					(maxCz << 4) + 15,
+					anchor.blockCenterX(),
+					anchor.blockCenterZ(),
+					members.size()
+			));
+		}
+
+		clusters.sort(java.util.Comparator.comparingInt(TerrainCluster::chunkCount).reversed());
+		return clusters.size() <= maxClusters ? clusters : clusters.subList(0, maxClusters);
+	}
 }

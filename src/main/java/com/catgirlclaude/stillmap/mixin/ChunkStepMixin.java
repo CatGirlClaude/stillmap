@@ -45,11 +45,9 @@ public abstract class ChunkStepMixin {
 		}
 		FrozenChunkPolicy policy = maybePolicy.get();
 		ChunkPos pos = chunk.getPos();
-		if (!policy.shouldBlockGeneration(pos.x(), pos.z())) {
-			return;
-		}
 
-		if (stillmap$isGenerationStage(this.targetStatus)) {
+		if (stillmap$isGenerationStage(this.targetStatus)
+				&& chunk.getPersistedStatus().isBefore(this.targetStatus)) {
 			policy.recordSkippedGeneration(pos.x(), pos.z(), this.targetStatus.getName());
 
 			if (this.targetStatus == ChunkStatus.NOISE && chunk instanceof ProtoChunk protoChunk) {

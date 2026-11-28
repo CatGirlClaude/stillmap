@@ -1,0 +1,32 @@
+{
+	"schemaVersion": 1,
+	"id": "stillmap",
+	"version": "${version}",
+	"name": "Stillmap",
+	"description": "Turns Bobby-cached worlds and on-demand server captures into frozen, fixed-terrain singleplayer worlds that never generate new terrain or write new region files.",
+	"authors": [
+		"catgirlclaude"
+	],
+	"contact": {
+		"sources": "https://github.com/CatGirlClaude/stillmap"
+	},
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.catgirlclaude.stillmap.StillmapClient"
+		]
+	},
+	"mixins": [
+		{
+			"config": "stillmap.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.1",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

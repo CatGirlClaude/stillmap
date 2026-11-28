@@ -1,0 +1,22 @@
+{
+	"required": true,
+	"package": "com.catgirlclaude.stillmap.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"BiomeManagerAccessor",
+		"ChunkMapMixin",
+		"ChunkStepMixin",
+		"ClientChunkCacheAccessor",
+		"ClientChunkCacheStorageAccessor",
+		"IOWorkerMixin",
+		"MinecraftServerMixin",
+		"RegionFileStorageAccessor",
+		"RegionFileStorageMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

@@ -53,6 +53,12 @@ public class StillmapConfig {
 	public boolean freezeTicksInFrozenWorlds = true;
 
 	/**
+	 * Remembers the last world name used for on-demand server map capture so repeated captures
+	 * while exploring a large map default to the same world automatically.
+	 */
+	public String lastCapturedWorldName = "";
+
+	/**
 	 * Logs every individual skipped chunk generation and blocked disk write at INFO level when true.
 	 * When false, Stillmap logs periodic summaries at INFO and individual chunks at DEBUG.
 	 */
@@ -95,6 +101,7 @@ public class StillmapConfig {
 		copy.freezeTicksInFrozenWorlds = this.freezeTicksInFrozenWorlds;
 		copy.defaultCaptureKeyCode = this.defaultCaptureKeyCode;
 		copy.defaultBrowserKeyCode = this.defaultBrowserKeyCode;
+		copy.lastCapturedWorldName = this.lastCapturedWorldName;
 		copy.verboseChunkLogging = this.verboseChunkLogging;
 		return copy;
 	}

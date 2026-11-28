@@ -6,6 +6,8 @@ import com.catgirlclaude.stillmap.bobby.BobbyCacheScanner;
 import com.catgirlclaude.stillmap.bobby.CaptureMetadata;
 import com.catgirlclaude.stillmap.bobby.FrozenWorldCreator;
 import com.catgirlclaude.stillmap.capture.CapturedWorldManager;
+import com.catgirlclaude.stillmap.storage.ChunkCoord;
+import com.catgirlclaude.stillmap.storage.RegionHeaderInspector;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -21,10 +23,11 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Main Stillmap browser listing all worlds found in the {@code .bobby} cache folder
- * (both Bobby-cached servers and Stillmap on-demand server captures).
+ * (both Bobby-cached servers and Stillmap on-demand server captures) with a saved-terrain minimap preview.
  */
 public class BobbyWorldsScreen extends Screen {
 	private static final Logger LOGGER = LoggerFactory.getLogger("Stillmap/UI");
@@ -44,6 +47,16 @@ public class BobbyWorldsScreen extends Screen {
 	private int statusColor = 0xFFAAAAAA;
 	private String pendingDeleteEntryId = null;
 
+	// Cached minimap preview for the currently selected world
+	private String previewEntryId = null;
+	private String previewDimension = "";
+	private Set<Long> previewChunks = Set.of();
+	private String previewBoundsText = "";
+	private boolean showPreviewPanel;
+	private int previewX;
+	private int previewY;
+	private int previewSize;
+
 	public BobbyWorldsScreen(Screen parent) {
 		super(Component.translatable("screen.stillmap.worlds.title"));
 		this.parent = parent;
@@ -54,6 +67,10 @@ public class BobbyWorldsScreen extends Screen {
 		Path bobbyDir = StillmapMod.resolveBobbyDirectory(this.minecraft);
 		this.scanResult = BobbyCacheScanner.scan(bobbyDir);
 		this.pendingDeleteEntryId = null;
+		this.previewEntryId = null;
+		this.previewChunks = Set.of();
+		this.previewDimension = "";
+		this.previewBoundsText = "";
 
 		if (this.scanResult.directoryMissing()) {
 			setStatus("Bobby folder not found at " + bobbyDir + " — capture a server map or run Bobby first.", 0xFFFFCC66);
@@ -70,7 +87,18 @@ public class BobbyWorldsScreen extends Screen {
 		int listBottom = this.height - 62;
 		int listHeight = Math.max(40, listBottom - listTop);
 
-		this.entryList = new WorldEntryList(this.minecraft, this.width, listHeight, listTop, 42);
+		this.showPreviewPanel = this.width >= 470 && listHeight >= 90;
+		int listWidth;
+		if (this.showPreviewPanel) {
+			this.previewSize = Math.min(144, Math.max(88, listHeight - 34));
+			this.previewX = this.width - this.previewSize - 14;
+			this.previewY = listTop + 14;
+			listWidth = this.previewX - 10;
+		} else {
+			listWidth = this.width;
+		}
+
+		this.entryList = new WorldEntryList(this.minecraft, listWidth, listHeight, listTop, 42);
 		for (BobbyCacheEntry entry : this.scanResult.entries()) {
 			this.entryList.addWorldEntry(entry);
 		}
@@ -158,6 +186,45 @@ public class BobbyWorldsScreen extends Screen {
 					confirming ? "screen.stillmap.worlds.delete_confirm" : "screen.stillmap.worlds.delete"
 			));
 		}
+		refreshPreviewForSelection(selected);
+	}
+
+	private void refreshPreviewForSelection(BobbyCacheEntry selected) {
+		if (!this.showPreviewPanel || selected == null) {
+			this.previewEntryId = null;
+			this.previewChunks = Set.of();
+			this.previewDimension = "";
+			this.previewBoundsText = "";
+			return;
+		}
+		if (selected.id().equals(this.previewEntryId)) {
+			return;
+		}
+		this.previewEntryId = selected.id();
+		String dim = selected.dimensionRegionDirs().containsKey("minecraft:overworld")
+				? "minecraft:overworld"
+				: selected.dimensionRegionDirs().keySet().iterator().next();
+		this.previewDimension = dim.startsWith("minecraft:") ? dim.substring("minecraft:".length()) : dim;
+		Path regionDir = selected.dimensionRegionDirs().get(dim);
+		RegionHeaderInspector.DirectoryScanSummary summary = RegionHeaderInspector.scanDirectory(regionDir);
+		this.previewChunks = summary.packedChunks();
+
+		if (this.previewChunks.isEmpty()) {
+			this.previewBoundsText = "0 chunks";
+		} else {
+			int minCx = Integer.MAX_VALUE, maxCx = Integer.MIN_VALUE;
+			int minCz = Integer.MAX_VALUE, maxCz = Integer.MIN_VALUE;
+			for (long packed : this.previewChunks) {
+				int cx = ChunkCoord.unpackX(packed);
+				int cz = ChunkCoord.unpackZ(packed);
+				if (cx < minCx) minCx = cx;
+				if (cx > maxCx) maxCx = cx;
+				if (cz < minCz) minCz = cz;
+				if (cz > maxCz) maxCz = cz;
+			}
+			this.previewBoundsText = "X:" + (minCx << 4) + ".." + ((maxCx << 4) + 15)
+					+ " Z:" + (minCz << 4) + ".." + ((maxCz << 4) + 15);
+		}
 	}
 
 	private void openSelectedWorld() {
@@ -233,6 +300,27 @@ public class BobbyWorldsScreen extends Screen {
 			String clipped = this.font.plainSubstrByWidth(this.statusMessage, Math.max(120, this.width - 24));
 			graphics.centeredText(this.font, clipped, this.width / 2, 26, this.statusColor);
 		}
+		if (this.showPreviewPanel) {
+			String header = this.previewDimension.isEmpty() ? "Terrain Preview" : "Preview (" + this.previewDimension + ")";
+			graphics.text(this.font, this.font.plainSubstrByWidth(header, this.previewSize),
+					this.previewX, this.previewY - 11, 0xFFDDDDDD);
+			ChunkCoverageMapRenderer.render(
+					graphics,
+					this.font,
+					this.previewX,
+					this.previewY,
+					this.previewSize,
+					this.previewSize,
+					this.previewChunks,
+					Set.of(),
+					null,
+					"Select a world"
+			);
+			if (!this.previewBoundsText.isEmpty()) {
+				String boundsClipped = this.font.plainSubstrByWidth(this.previewBoundsText, this.previewSize);
+				graphics.text(this.font, boundsClipped, this.previewX, this.previewY + this.previewSize + 4, 0xFFAAAAAA);
+			}
+		}
 	}
 
 	@Override
@@ -251,7 +339,7 @@ public class BobbyWorldsScreen extends Screen {
 
 		@Override
 		public int getRowWidth() {
-			return Math.min(370, BobbyWorldsScreen.this.width - 36);
+			return Math.min(350, this.getWidth() - 28);
 		}
 
 		@Override

@@ -243,4 +243,71 @@ public final class ServerMapCaptureService {
 		}
 		return server + " (" + dimensionId + ")";
 	}
+
+	/**
+	 * Scans the existing {@code .mca} headers for {@code worldName} and {@code dimensionId} inside
+	 * {@code bobbyRootDir} to find which chunks have already been saved. Fast (header-only).
+	 */
+	public static java.util.Set<Long> findExistingSavedChunkCoords(
+			Path bobbyRootDir,
+			String worldName,
+			String dimensionId
+	) {
+		java.util.Set<Long> result = new java.util.HashSet<>();
+		if (bobbyRootDir == null || worldName == null || worldName.isBlank() || dimensionId == null) {
+			return result;
+		}
+		String folderName = BobbyCacheScanner.sanitizeFolderName(worldName.trim());
+		Path worldRootDir = bobbyRootDir.resolve(folderName);
+		if (!java.nio.file.Files.isDirectory(worldRootDir)) {
+			return result;
+		}
+
+		String[] dimParts = dimensionId.split(":", 2);
+		String ns = BobbyCacheScanner.sanitizeFolderName(dimParts.length == 2 ? dimParts[0] : "minecraft");
+		String dimPath = BobbyCacheScanner.sanitizeFolderName(dimParts.length == 2 ? dimParts[1] : dimensionId);
+
+		// First check canonical CaptureMetadata seedHash if present
+		Optional<CaptureMetadata> meta = CaptureMetadata.read(worldRootDir);
+		if (meta.isPresent() && meta.get().seedHash != null && !meta.get().seedHash.isBlank()) {
+			Path dimDir = worldRootDir.resolve(meta.get().seedHash).resolve(ns).resolve(dimPath);
+			if (java.nio.file.Files.isDirectory(dimDir)) {
+				result.addAll(com.catgirlclaude.stillmap.storage.RegionHeaderInspector.scanDirectory(dimDir).packedChunks());
+				return result;
+			}
+		}
+
+		// Otherwise scan any seedHash subfolder under this world folder
+		try (var stream = java.nio.file.Files.list(worldRootDir)) {
+			for (Path child : (Iterable<Path>) stream::iterator) {
+				if (!java.nio.file.Files.isDirectory(child)) {
+					continue;
+				}
+				Path dimDir = child.resolve(ns).resolve(dimPath);
+				if (java.nio.file.Files.isDirectory(dimDir)) {
+					result.addAll(com.catgirlclaude.stillmap.storage.RegionHeaderInspector.scanDirectory(dimDir).packedChunks());
+				}
+			}
+		} catch (IOException ignored) {
+		}
+		return result;
+	}
+
+	/**
+	 * Returns the packed {@link ChunkCoord} set of all currently loaded client chunks.
+	 */
+	public static java.util.Set<Long> collectLoadedChunkCoords(ClientLevel level, boolean skipEmptyAir) {
+		java.util.Set<Long> coords = new java.util.HashSet<>();
+		if (level == null) {
+			return coords;
+		}
+		for (LevelChunk chunk : collectLoadedClientChunks(level)) {
+			if (skipEmptyAir && ClientChunkSerializer.isCompletelyEmpty(chunk)) {
+				continue;
+			}
+			ChunkPos pos = chunk.getPos();
+			coords.add(ChunkCoord.pack(pos.x(), pos.z()));
+		}
+		return coords;
+	}
 }

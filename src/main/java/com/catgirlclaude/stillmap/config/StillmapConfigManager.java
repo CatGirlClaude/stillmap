@@ -56,6 +56,9 @@ public final class StillmapConfigManager {
 				if (parsed.bobbyDirectoryPath == null) {
 					parsed.bobbyDirectoryPath = "";
 				}
+				if (parsed.lastCapturedWorldName == null) {
+					parsed.lastCapturedWorldName = "";
+				}
 				config = parsed;
 			}
 		} catch (IOException | JsonParseException e) {

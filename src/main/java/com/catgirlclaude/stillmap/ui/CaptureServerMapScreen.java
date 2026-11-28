@@ -3,6 +3,7 @@ package com.catgirlclaude.stillmap.ui;
 import com.catgirlclaude.stillmap.StillmapMod;
 import com.catgirlclaude.stillmap.capture.ServerMapCaptureService;
 import com.catgirlclaude.stillmap.config.MergeConflictPolicy;
+import com.catgirlclaude.stillmap.storage.ChunkCoord;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -12,10 +13,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
+import java.util.Set;
 
 /**
  * Interactive screen for capturing loaded chunks from the current server/world into {@code .bobby}
- * with custom world name, sub-server/instance label (e.g. {@code "Island A - hub 3"}), and duplicate handling.
+ * with custom world name (remembered from last capture), sub-server/instance label, duplicate handling,
+ * and a live chunk-coverage minimap comparing already-saved chunks vs. currently loaded chunks.
  */
 public class CaptureServerMapScreen extends Screen {
 	private static final Logger LOGGER = LoggerFactory.getLogger("Stillmap/CaptureUI");
@@ -28,12 +31,24 @@ public class CaptureServerMapScreen extends Screen {
 	private MergeConflictPolicy conflictPolicy;
 	private boolean skipEmptyAirChunks = true;
 
-	private Button conflictPolicyButton;
-	private Button skipAirButton;
 	private String statusMessage = "";
 	private int statusColor = 0xFFAAAAAA;
-	private int loadedChunkCount;
 	private String currentDimension = "unknown";
+
+	private Set<Long> existingSavedChunks = Set.of();
+	private Set<Long> loadedClientChunks = Set.of();
+	private int newChunksCount;
+	private int overlapChunksCount;
+	private ChunkCoord playerChunk;
+	private String lastScannedWorldName = null;
+
+	// Layout coordinates computed in init()
+	private boolean showSideMap;
+	private int formLeftX;
+	private int formWidth;
+	private int mapX;
+	private int mapY;
+	private int mapSize;
 
 	public CaptureServerMapScreen(Screen parent, String initialWorldName) {
 		super(Component.translatable("screen.stillmap.capture.title"));
@@ -45,79 +60,142 @@ public class CaptureServerMapScreen extends Screen {
 	@Override
 	protected void init() {
 		if (this.minecraft.level != null) {
-			this.loadedChunkCount = ServerMapCaptureService.collectLoadedClientChunks(this.minecraft.level).size();
 			this.currentDimension = this.minecraft.level.dimension().identifier().toString();
+			this.loadedClientChunks = ServerMapCaptureService.collectLoadedChunkCoords(
+					this.minecraft.level, this.skipEmptyAirChunks);
+			if (this.minecraft.player != null) {
+				var cp = this.minecraft.player.chunkPosition();
+				this.playerChunk = new ChunkCoord(cp.x(), cp.z());
+			}
 		} else {
-			this.loadedChunkCount = 0;
 			this.currentDimension = "none";
+			this.loadedClientChunks = Set.of();
+			this.playerChunk = null;
 		}
 
-		int centerX = this.width / 2;
-		int fieldWidth = 260;
-		int leftX = centerX - fieldWidth / 2;
+		this.showSideMap = this.width >= 430;
+		if (this.showSideMap) {
+			this.formWidth = 225;
+			this.mapSize = Math.min(156, Math.max(120, this.height - 105));
+			int gap = 16;
+			int totalW = this.formWidth + gap + this.mapSize;
+			this.formLeftX = (this.width - totalW) / 2;
+			this.mapX = this.formLeftX + this.formWidth + gap;
+			this.mapY = 58;
+		} else {
+			this.formWidth = Math.min(250, this.width - 24);
+			this.formLeftX = (this.width - this.formWidth) / 2;
+		}
 
-		String defaultWorld = (this.initialWorldName != null && !this.initialWorldName.isBlank())
-				? this.initialWorldName
-				: ServerMapCaptureService.suggestDefaultWorldName(this.minecraft);
+		String defaultWorld = resolveInitialWorldName();
 		String defaultLabel = ServerMapCaptureService.buildDefaultSourceLabel(this.minecraft, this.currentDimension);
 
-		this.worldNameBox = new EditBox(this.font, leftX, 66, fieldWidth, 20,
+		this.worldNameBox = new EditBox(this.font, this.formLeftX, 66, this.formWidth, 20,
 				Component.translatable("screen.stillmap.capture.world_name"));
 		this.worldNameBox.setMaxLength(120);
 		this.worldNameBox.setValue(defaultWorld);
 		this.worldNameBox.setHint(Component.literal("e.g. Hypixel SkyBlock"));
+		this.worldNameBox.setResponder(this::refreshSavedPreviewForName);
 		this.addRenderableWidget(this.worldNameBox);
 
-		this.sourceLabelBox = new EditBox(this.font, leftX, 108, fieldWidth, 20,
+		this.sourceLabelBox = new EditBox(this.font, this.formLeftX, 108, this.formWidth, 20,
 				Component.translatable("screen.stillmap.capture.source_label"));
 		this.sourceLabelBox.setMaxLength(120);
 		this.sourceLabelBox.setValue(defaultLabel);
 		this.sourceLabelBox.setHint(Component.literal("e.g. Island A - hub 3"));
 		this.addRenderableWidget(this.sourceLabelBox);
 
-		this.conflictPolicyButton = this.addRenderableWidget(
+		this.addRenderableWidget(
 				Button.builder(conflictPolicyLabel(), button -> {
 							this.conflictPolicy = this.conflictPolicy.next();
 							button.setMessage(conflictPolicyLabel());
 						})
-						.bounds(leftX, 140, fieldWidth, 20)
+						.bounds(this.formLeftX, 140, this.formWidth, 20)
 						.build()
 		);
 
-		this.skipAirButton = this.addRenderableWidget(
+		this.addRenderableWidget(
 				Button.builder(skipAirLabel(), button -> {
 							this.skipEmptyAirChunks = !this.skipEmptyAirChunks;
 							button.setMessage(skipAirLabel());
+							if (this.minecraft.level != null) {
+								this.loadedClientChunks = ServerMapCaptureService.collectLoadedChunkCoords(
+										this.minecraft.level, this.skipEmptyAirChunks);
+								recomputeOverlapCounts();
+							}
 						})
-						.bounds(leftX, 166, fieldWidth, 20)
+						.bounds(this.formLeftX, 166, this.formWidth, 20)
 						.build()
 		);
 
+		int halfW = (this.formWidth - 8) / 2;
 		Button captureButton = this.addRenderableWidget(
 				Button.builder(Component.translatable("screen.stillmap.capture.save_now"), button -> performCapture())
-						.bounds(leftX, 200, 126, 20)
+						.bounds(this.formLeftX, 200, halfW, 20)
 						.build()
 		);
 		captureButton.active = this.minecraft.level != null;
 
 		this.addRenderableWidget(
 				Button.builder(Component.translatable("gui.cancel"), button -> onClose())
-						.bounds(leftX + 134, 200, 126, 20)
+						.bounds(this.formLeftX + halfW + 8, 200, this.formWidth - halfW - 8, 20)
 						.build()
 		);
 
+		refreshSavedPreviewForName(defaultWorld);
 		this.setInitialFocus(this.sourceLabelBox);
 	}
 
+	private String resolveInitialWorldName() {
+		if (this.initialWorldName != null && !this.initialWorldName.isBlank()) {
+			return this.initialWorldName.trim();
+		}
+		String last = StillmapMod.getConfig().lastCapturedWorldName;
+		if (last != null && !last.isBlank()) {
+			return last.trim();
+		}
+		return ServerMapCaptureService.suggestDefaultWorldName(this.minecraft);
+	}
+
+	private void refreshSavedPreviewForName(String rawName) {
+		String trimmed = rawName == null ? "" : rawName.trim();
+		if (trimmed.equals(this.lastScannedWorldName)) {
+			return;
+		}
+		this.lastScannedWorldName = trimmed;
+		if (trimmed.isEmpty() || "none".equals(this.currentDimension)) {
+			this.existingSavedChunks = Set.of();
+		} else {
+			Path bobbyDir = StillmapMod.resolveBobbyDirectory(this.minecraft);
+			this.existingSavedChunks = ServerMapCaptureService.findExistingSavedChunkCoords(
+					bobbyDir, trimmed, this.currentDimension);
+		}
+		recomputeOverlapCounts();
+	}
+
+	private void recomputeOverlapCounts() {
+		int overlap = 0;
+		int added = 0;
+		for (long packed : this.loadedClientChunks) {
+			if (this.existingSavedChunks.contains(packed)) {
+				overlap++;
+			} else {
+				added++;
+			}
+		}
+		this.overlapChunksCount = overlap;
+		this.newChunksCount = added;
+	}
+
 	private Component conflictPolicyLabel() {
-		return Component.literal("Duplicate chunks: " + (this.conflictPolicy == MergeConflictPolicy.PREFER_LATEST
+		return Component.literal("Duplicates: " + (this.conflictPolicy == MergeConflictPolicy.PREFER_LATEST
 				? "Prefer Latest (Overwrite)"
 				: "Keep Existing"));
 	}
 
 	private Component skipAirLabel() {
-		return Component.literal("Skip pure-air chunks: " + (this.skipEmptyAirChunks
-				? "Yes (Compact / SkyBlock)"
+		return Component.literal("Skip Air Chunks: " + (this.skipEmptyAirChunks
+				? "Yes (Compact)"
 				: "No (Include Air)"));
 	}
 
@@ -148,6 +226,10 @@ public class CaptureServerMapScreen extends Screen {
 					)
 			);
 
+			// Remember this world name for subsequent captures
+			StillmapMod.getConfig().lastCapturedWorldName = result.worldName();
+			StillmapMod.saveConfig();
+
 			String summary = String.format("Saved '%s' [%s]: %d chunks (+%d new, %d updated, %d kept) in %d region(s).",
 					result.worldName(), result.sourceLabel(), result.chunksCaptured(),
 					result.chunksAdded(), result.chunksOverwritten(), result.chunksSkippedDuplicate(),
@@ -172,19 +254,45 @@ public class CaptureServerMapScreen extends Screen {
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
 		super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 		int centerX = this.width / 2;
-		int leftX = centerX - 130;
 
-		graphics.centeredText(this.font, this.title.getString(), centerX, 16, 0xFFFFFFFF);
+		graphics.centeredText(this.font, this.title.getString(), centerX, 14, 0xFFFFFFFF);
 		graphics.centeredText(this.font,
-				"Loaded chunks: " + this.loadedChunkCount + "  |  Dimension: " + this.currentDimension,
-				centerX, 32, 0xFFAAAAAA);
+				"Dimension: " + this.currentDimension + "  |  Already saved: " + this.existingSavedChunks.size()
+						+ "  |  New loaded: +" + this.newChunksCount,
+				centerX, 29, 0xFFAAAAAA);
 
-		graphics.text(this.font, "World Name (use same name to merge islands/sub-servers):", leftX, 54, 0xFFDDDDDD);
-		graphics.text(this.font, "Source / Instance Label (e.g. 'Island A - hub 3'):", leftX, 96, 0xFFDDDDDD);
+		graphics.text(this.font, "World Name (same name merges):", this.formLeftX, 54, 0xFFDDDDDD);
+		graphics.text(this.font, "Source / Instance Label:", this.formLeftX, 96, 0xFFDDDDDD);
+
+		if (this.showSideMap) {
+			graphics.text(this.font, "Saved Coverage Preview:", this.mapX, this.mapY - 12, 0xFFDDDDDD);
+			ChunkCoverageMapRenderer.render(
+					graphics,
+					this.font,
+					this.mapX,
+					this.mapY,
+					this.mapSize,
+					this.mapSize,
+					this.existingSavedChunks,
+					this.loadedClientChunks,
+					this.playerChunk,
+					"No chunks yet"
+			);
+
+			int legendY = this.mapY + this.mapSize + 5;
+			graphics.fill(this.mapX, legendY + 1, this.mapX + 6, legendY + 7, ChunkCoverageMapRenderer.COLOR_SAVED);
+			graphics.text(this.font, "Saved (" + this.existingSavedChunks.size() + ")", this.mapX + 9, legendY, 0xFFCCCCCC);
+
+			graphics.fill(this.mapX, legendY + 11, this.mapX + 6, legendY + 17, ChunkCoverageMapRenderer.COLOR_NEW_LOADED);
+			graphics.text(this.font, "New (+" + this.newChunksCount + ")", this.mapX + 9, legendY + 10, 0xFFCCCCCC);
+
+			graphics.fill(this.mapX, legendY + 21, this.mapX + 6, legendY + 27, ChunkCoverageMapRenderer.COLOR_OVERLAP);
+			graphics.text(this.font, "Overlap (" + this.overlapChunksCount + ")", this.mapX + 9, legendY + 20, 0xFFCCCCCC);
+		}
 
 		if (!this.statusMessage.isEmpty()) {
 			String clipped = this.font.plainSubstrByWidth(this.statusMessage, Math.max(120, this.width - 24));
-			graphics.centeredText(this.font, clipped, centerX, 230, this.statusColor);
+			graphics.centeredText(this.font, clipped, centerX, this.height - 16, this.statusColor);
 		}
 	}
 

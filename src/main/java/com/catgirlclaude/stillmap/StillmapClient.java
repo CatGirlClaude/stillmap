@@ -229,6 +229,9 @@ public class StillmapClient implements ClientModInitializer {
 							false
 					)
 			);
+			StillmapMod.getConfig().lastCapturedWorldName = result.worldName();
+			StillmapMod.saveConfig();
+
 			source.sendFeedback(Component.literal(String.format(
 					"[Stillmap] Saved '%s' [%s] (%s): %d chunks (+%d new, %d updated, %d kept) in %d region(s).",
 					result.worldName(), result.sourceLabel(), result.dimensionId(),

@@ -4,8 +4,6 @@ import com.catgirlclaude.stillmap.bobby.BobbyCacheScanner;
 import com.catgirlclaude.stillmap.bobby.CaptureMetadata;
 import com.catgirlclaude.stillmap.config.MergeConflictPolicy;
 import com.catgirlclaude.stillmap.mixin.BiomeManagerAccessor;
-import com.catgirlclaude.stillmap.mixin.ClientChunkCacheAccessor;
-import com.catgirlclaude.stillmap.mixin.ClientChunkCacheStorageAccessor;
 import com.catgirlclaude.stillmap.storage.AnvilRegionMerger;
 import com.catgirlclaude.stillmap.storage.ChunkCoord;
 import net.minecraft.client.Minecraft;
@@ -192,11 +190,11 @@ public final class ServerMapCaptureService {
 	public static List<LevelChunk> collectLoadedClientChunks(ClientLevel level) {
 		List<LevelChunk> result = new ArrayList<>();
 		ClientChunkCache chunkSource = level.getChunkSource();
-		Object storageObj = ((ClientChunkCacheAccessor) chunkSource).stillmap$getStorage();
-		if (storageObj == null) {
+		ClientChunkCache.Storage storage = chunkSource.storage;
+		if (storage == null) {
 			return result;
 		}
-		AtomicReferenceArray<LevelChunk> chunks = ((ClientChunkCacheStorageAccessor) storageObj).stillmap$getChunks();
+		AtomicReferenceArray<LevelChunk> chunks = storage.chunks;
 		if (chunks == null) {
 			return result;
 		}

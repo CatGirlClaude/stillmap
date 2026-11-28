@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class FrozenChunkPolicy {
 	private static final Logger LOGGER = LoggerFactory.getLogger("Stillmap/FrozenPolicy");
-	private static final long SUMMARY_LOG_INTERVAL = 250L;
+	private static final long SUMMARY_LOG_INTERVAL = 2500L;
 
 	public enum UnsavedChunkAction {
 		/** Chunk exists in the imported region data and should load normally. */
@@ -137,7 +137,7 @@ public final class FrozenChunkPolicy {
 		if (verboseLogging) {
 			LOGGER.info("[{}] Prevented {} of unsaved region file r.{}.{}.mca",
 					dimensionName, forWrite ? "write/creation" : "open/creation", regionX, regionZ);
-		} else if (count == 1 || count % 50 == 0) {
+		} else if (count == 1 || count % 1000 == 0) {
 			LOGGER.info("[{}] Prevented {} region file opens/creations for unsaved areas (latest: r.{}.{}.mca).",
 					dimensionName, count, regionX, regionZ);
 		} else {

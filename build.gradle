@@ -15,6 +15,8 @@ repositories {
 }
 
 loom {
+	accessWidenerPath = file("src/main/resources/stillmap.accesswidener")
+
 	mods {
 		"stillmap" {
 			sourceSet sourceSets.main

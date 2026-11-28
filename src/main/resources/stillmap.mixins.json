@@ -6,8 +6,6 @@
 		"BiomeManagerAccessor",
 		"ChunkMapMixin",
 		"ChunkStepMixin",
-		"ClientChunkCacheAccessor",
-		"ClientChunkCacheStorageAccessor",
 		"IOWorkerMixin",
 		"MinecraftServerMixin",
 		"RegionFileStorageAccessor",
